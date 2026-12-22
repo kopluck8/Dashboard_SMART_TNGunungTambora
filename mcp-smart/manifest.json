@@ -1,0 +1,43 @@
+{
+  "manifest_version": "0.4",
+  "name": "smart-patrol",
+  "display_name": "SMART Patrol Tambora",
+  "version": "1.0.0",
+  "description": "Rekap, periksa, dan siapkan file patrol SMART Desktop per kegiatan (ST) untuk dashboard.",
+  "author": { "name": "kopluck8" },
+  "server": {
+    "type": "uv",
+    "entry_point": "mcp-smart/server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "mcp-smart/server.py"],
+      "env": {
+        "FOLDER_FILE_PATROL": "${user_config.folder_file_patrol}",
+        "FOLDER_HASIL": "${user_config.folder_hasil}"
+      }
+    }
+  },
+  "tools": [
+    { "name": "daftar_kegiatan", "description": "Daftar kegiatan patroli per ST" },
+    { "name": "rekap_kegiatan", "description": "Rekap lengkap satu kegiatan" },
+    { "name": "periksa_file_patrol", "description": "Periksa file patrol sebelum diunggah" },
+    { "name": "bandingkan_dashboard", "description": "Cari kegiatan yang belum ada di dashboard" },
+    { "name": "simpan_rekap", "description": "Simpan rekap semua kegiatan ke CSV" },
+    { "name": "siapkan_unggahan", "description": "Salin file patrol yang siap diunggah" }
+  ],
+  "user_config": {
+    "folder_file_patrol": {
+      "type": "directory",
+      "title": "Folder file patrol",
+      "description": "Folder berisi zip hasil Export Patrol SMART Desktop. Hanya dibaca.",
+      "required": true
+    },
+    "folder_hasil": {
+      "type": "directory",
+      "title": "Folder hasil",
+      "description": "Tempat rekap CSV dan file siap unggah disimpan. Harus berbeda dari folder file patrol.",
+      "required": true
+    }
+  },
+  "compatibility": { "platforms": ["win32", "darwin", "linux"] }
+}
