@@ -1,13 +1,15 @@
 """MCP server untuk file patrol SMART Desktop (zip hasil Export Patrol, satu zip per ST/kegiatan).
 
-Membaca zip di FOLDER_FILE_PATROL tanpa pernah mengubahnya. Hanya simpan_rekap dan siapkan_unggahan yang
-menulis file, dan hanya ke FOLDER_HASIL. Pembacaan file patrol memakai scripts/konversi_patroli.py, sama
+Membaca isi FOLDER_FILE_PATROL tanpa pernah mengubahnya. Hanya simpan_rekap, siapkan_unggahan, ubah_json, dan
+betulkan_nomor_st yang menulis file, dan hanya ke FOLDER_HASIL. Pembacaan file patrol memakai scripts/konversi_patroli.py, sama
 seperti GitHub Action dashboard, sehingga angkanya sama dengan yang nanti tampil di dashboard.
 
 Yang dikirim ke Claude hanya rekap: tanpa koordinat, komentar, nama pelaku, atau nama masyarakat.
 """
 import csv
+import datetime as dt
 import filecmp
+import hashlib
 import io
 import os
 import re
@@ -17,12 +19,14 @@ import urllib.request
 import zipfile
 from collections import Counter
 from pathlib import Path
+from xml.sax.saxutils import quoteattr
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "mcp-smart")]
+import json_patrol as jp  # noqa: E402
 import konversi_patroli as kp  # noqa: E402
 
 URL_RINGKASAN = os.environ.get("URL_RINGKASAN") or (
@@ -31,7 +35,8 @@ KOLOM_JENIS = ("Jenis satwa", "Jenis tumbuhan")
 
 mcp = MCPServer("smart-patrol", instructions=(
     "Membaca file patrol hasil Export Patrol SMART Desktop. Satu kegiatan = satu surat tugas (ST) = satu zip. "
-    "Alur biasa: periksa_file_patrol, bandingkan_dashboard, lalu siapkan_unggahan. File di folder hasil masih "
+    "Alur biasa: periksa_file_patrol, bandingkan_dashboard, lalu siapkan_unggahan. JSON lapangan yang belum punya "
+    "file patrol: daftar_json, lalu ubah_json; selalu sampaikan kode yang belum dikenal dan peringatannya. File di folder hasil masih "
     "harus diunggah pengguna ke folder Google Drive FilePatrol_SMART. Jawab dalam bahasa Indonesia."))
 
 
@@ -318,6 +323,116 @@ def siapkan_unggahan(st: list[str] | None = None) -> dict:
             disalin.append(path.name)
     return {"folder": str(tujuan), "disalin": disalin, "sudah_ada": sama,
             "tidak_disalin_karena_versi_lain_sudah_ada": beda}
+
+
+def isi_folder_json(folder):
+    """Baca JSON lapangan satu folder: [(nama, isi, legs)], tanpa salinan yang isinya sama persis."""
+    hasil, lihat, masalah = [], {}, []
+    for f in sorted(folder.iterdir()):
+        if f.suffix.lower() != ".json":
+            continue
+        isi = f.read_bytes()
+        tanda = hashlib.md5(isi).hexdigest()
+        if tanda in lihat:
+            masalah.append(f"{f.name} sama persis dengan {lihat[tanda]}, dilewati")
+            continue
+        lihat[tanda] = f.name
+        try:
+            hasil.append((f.name, isi, jp.baca_json(isi)))
+        except (ValueError, KeyError, TypeError) as e:
+            masalah.append(f"{f.name} tidak terbaca ({e})")
+    # Satu ST biasanya paling lama lima hari. Jarak lebih dari 7 hari dari tanggal tengah berarti kemungkinan salah folder.
+    tengah = sorted(legs[0]["mulai"] for _, _, legs in hasil)
+    for nama, _, legs in hasil:
+        if abs(legs[0]["mulai"] - tengah[len(tengah) // 2]) > dt.timedelta(days=7):
+            masalah.append(f"{nama} bertanggal {legs[0]['mulai']:%Y-%m-%d}, jauh dari file lain; mungkin salah folder")
+    return hasil, masalah
+
+
+@mcp.tool()
+def daftar_json(folder: str = "") -> dict:
+    """Daftar folder berisi JSON lapangan: tanggal, jumlah file, file kembar atau salah folder, dan apakah sudah ada zip di folder itu.
+
+    folder: saring menurut sebagian nama folder, misalnya nomor ST. Kosong = semua folder.
+    """
+    sumber = folder_sumber()
+    baris = []
+    for d in sorted({f.parent for f in sumber.rglob("*") if f.suffix.lower() == ".json"}):
+        nama = str(d.relative_to(sumber))
+        if folder.lower() not in nama.lower():
+            continue
+        data, masalah = isi_folder_json(d)
+        tanggal = sorted(g["mulai"] for _, _, legs in data for g in legs)
+        baris.append({"folder": nama, "jumlah_json": len(data), "peringatan": masalah,
+                      "tanggal": [f"{t:%Y-%m-%d}" for t in (tanggal[:1] + tanggal[-1:])],
+                      "zip_di_folder": [f.name for f in d.iterdir() if f.suffix.lower() == ".zip"]})
+    if not baris:
+        raise ToolError("Tidak ada folder JSON yang cocok.")
+    return {"jumlah_folder": len(baris), "folder": baris}
+
+
+def tujuan_zip(st):
+    if not re.fullmatch(r"ST\.\s?\d+/\S.*\d{4}", st):
+        raise ToolError("Tulis nomor ST lengkap, misalnya ST.597/T.41/TU/DIPA/05/2026.")
+    t = folder_hasil() / "file-patrol" / (re.sub(r"[^A-Za-z0-9]", "_", st) + ".zip")
+    t.parent.mkdir(exist_ok=True)
+    if t.exists():
+        raise ToolError(f"{t} sudah ada. Pindahkan atau hapus dulu bila ingin membuat ulang.")
+    return t
+
+
+@mcp.tool()
+def ubah_json(folder: str, st: str, tanggal_mulai: str = "", tanggal_selesai: str = "",
+              sptn: str = "SPTN Wilayah II Pekat") -> dict:
+    """Ubah JSON lapangan satu ST menjadi satu file patrol (zip) di folder hasil/file-patrol.
+
+    folder: nama folder dari daftar_json. st: nomor ST lengkap; nomor ini tidak ada di JSON, jadi tanyakan bila belum pasti.
+    tanggal_mulai, tanggal_selesai: format YYYY-MM-DD, untuk membuang JSON yang salah folder.
+    sptn: nama SPTN seperti di SMART. Kode yang belum dikenal tidak ditebak dan dilaporkan di kode_belum_dikenal.
+    """
+    sumber = folder_sumber().resolve()
+    d = (sumber / folder).resolve()
+    if not d.is_dir() or not d.is_relative_to(sumber):
+        raise ToolError(f"Folder {folder} tidak ada di folder file patrol. Pakai nama dari daftar_json.")
+    for t in (tanggal_mulai, tanggal_selesai):
+        if t and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", t):
+            raise ToolError("Format tanggal harus YYYY-MM-DD.")
+    data, masalah = isi_folder_json(d)
+    pakai = [(n, isi) for n, isi, legs in data
+             if (tanggal_mulai or "0") <= f"{legs[0]['mulai']:%Y-%m-%d}" <= (tanggal_selesai or "9")]
+    if not pakai:
+        raise ToolError("Tidak ada JSON lapangan pada folder dan tanggal itu.")
+    kamus = jp.Kamus(ROOT / "data" / "kode-lapangan.json", ROOT / "data" / "pegawai.json")
+    tujuan = tujuan_zip(st)
+    hasil = jp.buat_zip(st, [isi for _, isi in pakai], kamus, tujuan, sptn)
+    return {**hasil, "file": str(tujuan), "json_dipakai": [n for n, _ in pakai],
+            "json_dibuang_karena_tanggal": sorted({n for n, _, _ in data} - {n for n, _ in pakai}), "peringatan": masalah}
+
+
+@mcp.tool()
+def betulkan_nomor_st(file: str, st: str) -> dict:
+    """Salin zip Export Patrol yang masih bernomor otomatis (misalnya KSDAE_000077) ke folder hasil/file-patrol dengan nomor ST yang benar.
+
+    file: nama zip di folder file patrol. st: nomor ST lengkap. Zip asli tidak diubah.
+    """
+    cocok = [k for k in kegiatan_sah() if k["path"].name == file]
+    if len(cocok) != 1:
+        raise ToolError(f"{file} ditemukan {len(cocok)} kali di folder file patrol, seharusnya 1.")
+    tujuan = tujuan_zip(st)
+    ganti_nomor(cocok[0]["path"], st, tujuan)
+    return {"file": str(tujuan), "nomor_lama": cocok[0]["st"], "nomor_baru": st}
+
+
+def ganti_nomor(asal, st, tujuan):
+    with zipfile.ZipFile(asal) as a, zipfile.ZipFile(tujuan, "x", zipfile.ZIP_DEFLATED) as b:
+        for i in a.infolist():
+            isi = a.read(i)
+            if i.filename.lower().endswith(".xml") and "/" not in i.filename:
+                kepala = re.search(rb"<(?:\w+:)?patrol\b[^>]*>", isi)
+                baru = re.sub(rb'\bid="[^"]*"', lambda _: f"id={quoteattr(st)}".encode(), kepala[0], count=1)
+                b.writestr(tujuan.stem + ".xml", isi.replace(kepala[0], baru, 1))
+            else:
+                b.writestr(i, isi)
 
 
 if __name__ == "__main__":

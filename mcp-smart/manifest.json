@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "smart-patrol",
   "display_name": "SMART Patrol Tambora",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Rekap, periksa, dan siapkan file patrol SMART Desktop per kegiatan (ST) untuk dashboard.",
   "author": { "name": "kopluck8" },
   "server": {
@@ -23,13 +23,16 @@
     { "name": "periksa_file_patrol", "description": "Periksa file patrol sebelum diunggah" },
     { "name": "bandingkan_dashboard", "description": "Cari kegiatan yang belum ada di dashboard" },
     { "name": "simpan_rekap", "description": "Simpan rekap semua kegiatan ke CSV" },
-    { "name": "siapkan_unggahan", "description": "Salin file patrol yang siap diunggah" }
+    { "name": "siapkan_unggahan", "description": "Salin file patrol yang siap diunggah" },
+    { "name": "daftar_json", "description": "Daftar folder JSON lapangan" },
+    { "name": "ubah_json", "description": "Ubah JSON lapangan menjadi file patrol" },
+    { "name": "betulkan_nomor_st", "description": "Salin file patrol dengan nomor ST yang benar" }
   ],
   "user_config": {
     "folder_file_patrol": {
       "type": "directory",
       "title": "Folder file patrol",
-      "description": "Folder berisi zip hasil Export Patrol SMART Desktop. Hanya dibaca.",
+      "description": "Folder berisi zip hasil Export Patrol SMART Desktop dan JSON lapangan. Hanya dibaca.",
       "required": true
     },
     "folder_hasil": {
