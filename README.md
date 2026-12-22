@@ -48,6 +48,10 @@ Dashboard juga membaca file patroli SMART (satu zip per surat tugas/ST, hasil Ex
 - **Nama kategori, atribut, dan jenis**: file patroli hanya berisi kode SMART. Kode diterjemahkan dengan `data/datamodel.xml` (ekspor data model SMART) bila ada, atau dengan `data/kamus-smart.json` yang disusun dari data spreadsheet. Jenis baru yang belum ada di keduanya tampil sebagai potongan kodenya; unggah ulang `datamodel.xml` setelah data model berubah.
 - Data Drive digabung dengan data spreadsheet (`SHEET_CSV_URL`). Waypoint yang ada di keduanya diambil dari file patroli. Setelah semua ST lama sudah ada di Drive, `SHEET_CSV_URL` boleh dikosongkan. Lokasi file diatur di `DATA_DRIVE` dan `JALUR_PATROLI` pada `assets/config.js`.
 
+## MCP untuk file patrol di laptop
+
+`mcp-smart/` berisi MCP untuk Claude Desktop yang merekap dan memeriksa file patrol per ST, serta menyiapkan file yang belum ada di dashboard. Lihat `mcp-smart/README.md`.
+
 ## Privasi
 
 Saat ini semua nama (masyarakat, pelaku indikatif, kelompok, kode ternak) ditampilkan, sesuai keputusan 8 Oktober 2026. Bila nanti perlu disembunyikan lagi, isi `SEMBUNYIKAN` di `assets/config.js`, misalnya `"Aktivitas Manusia": ["Nama pelaku", "Nama pelaku indikatif"]`. Ingat bahwa CSV yang dipublikasikan dari Google Sheets tetap bisa dibuka siapa saja yang tahu tautannya.
