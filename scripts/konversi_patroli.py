@@ -305,6 +305,8 @@ def baca_patroli(xml_bytes, nama_file, dm, resor):
             "SPTN": sptn, "Tim": tim, "Resor": rs, "Ketua": ", ".join(ketua), "Jumlah anggota": len(anggota),
             "Anggota": ", ".join(f'{m.get("givenName", "")} {m.get("familyName", "")}'.strip() for m in anggota),
             "Jumlah waypoint": n_wp, "Panjang jalur (km)": round(panjang / 1000, 2), "File": nama_file,
+            "_mulai": min((f'{d.get("date")}T{d.get("startTime")}' for d in hari), default=""),
+            "_selesai": max((f'{d.get("date")}T{d.get("endTime")}' for d in hari), default=""),
         }
         legs.append(info)
         if garis:
@@ -312,6 +314,28 @@ def baca_patroli(xml_bytes, nama_file, dm, resor):
             legs[-1]["_geom"] = ({"type": "LineString", "coordinates": g2[0]} if len(g2) == 1
                                  else {"type": "MultiLineString", "coordinates": g2})
     return obs, legs
+
+
+def gabung_leg(legs):
+    """Buang leg yang terekspor dua kali, lalu satukan rekaman kembar.
+
+    Tiap perangkat memberi nomor leg mulai dari 1, jadi nomor leg yang sama belum tentu leg yang sama; jam mulainya yang
+    membedakan. Rekaman kembar = tim yang sama di ST yang sama pada jam yang bertumpang tindih. Hanya jalur terpanjangnya
+    yang dihitung, dan waypoint rekaman lainnya dijumlahkan ke leg itu.
+    """
+    unik = {}
+    for lg in legs:
+        unik.setdefault((kunci(lg["ST"]), lg["Leg"], lg["_mulai"] or lg["Tanggal mulai"]), lg)
+    hasil = []
+    for lg in sorted(unik.values(), key=lambda g: -g["Panjang jalur (km)"]):
+        tim = sorted(lg["Anggota"].split(", "))
+        kembar = next((h for h in hasil if kunci(h["ST"]) == kunci(lg["ST"]) and sorted(h["Anggota"].split(", ")) == tim
+                       and lg["_mulai"] < h["_selesai"] and h["_mulai"] < lg["_selesai"]), None)
+        if kembar:
+            kembar["Jumlah waypoint"] += lg["Jumlah waypoint"]
+        else:
+            hasil.append(dict(lg))
+    return sorted(hasil, key=lambda g: (g["_mulai"], g["ST"], g["Leg"]))
 
 
 def baca_folder(folder):
@@ -341,7 +365,7 @@ def main():
     if not Path(dm_path).exists():
         print("Catatan: datamodel.xml belum ada, nama diambil dari kamus-smart.json", file=sys.stderr)
     resor = Resor(ROOT / "assets" / "resor.geojson")
-    semua_obs, semua_leg, lihat_obs, lihat_leg = [], [], set(), set()
+    semua_obs, semua_leg, lihat_obs = [], [], set()
     for nama, isi in baca_folder(folder):
         obs, legs = baca_patroli(isi, nama, dm, resor)
         for r in obs:
@@ -350,19 +374,16 @@ def main():
             if sig not in lihat_obs:
                 lihat_obs.add(sig)
                 semua_obs.append(r)
-        for lg in legs:
-            sig = (lg["ST"], lg["Leg"], lg["Tanggal mulai"])
-            if sig not in lihat_leg:
-                lihat_leg.add(sig)
-                semua_leg.append(lg)
+        semua_leg += legs
         print(f"{nama}: {len(obs)} observasi, {len(legs)} leg")
     semua_obs.sort(key=lambda r: (r["Waypoint Date"], r["Waypoint Time"]))
+    semua_leg = gabung_leg(semua_leg)
     semua_leg.sort(key=lambda r: (r["Tanggal mulai"], r["ST"], r["Leg"]))
     inti = ["Source", "Waypoint ID", "Waypoint Date", "Waypoint Time", "X", "Y", "Comment",
             "Observation Category 0", "Observation Category 1", "Observation Group", "Resor", "SPTN", "ST", "Foto"]
     tulis_csv(out / "patroli-observasi.csv", semua_obs, inti)
     tulis_csv(out / "patroli-ringkasan.csv", semua_leg, [k for k in semua_leg[0] if not k.startswith("_")] if semua_leg else [])
-    fitur = [{"type": "Feature", "properties": {k: v for k, v in lg.items() if k not in ("_geom", "Anggota", "File")},
+    fitur = [{"type": "Feature", "properties": {k: v for k, v in lg.items() if not k.startswith("_") and k not in ("Anggota", "File")},
               "geometry": lg["_geom"]} for lg in semua_leg if "_geom" in lg]
     (out / "jalur-patroli.geojson").write_text(
         json.dumps({"type": "FeatureCollection", "features": fitur}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
