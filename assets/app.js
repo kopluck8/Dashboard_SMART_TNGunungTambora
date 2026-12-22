@@ -104,9 +104,17 @@
   const KNOWN = new Map(CORE.concat(...M.map((c) => c.fields.concat(...c.subs.map((s) => s.fields)))).map((h) => [hkey(h), alias(h)]));
   for (const c of M) { c.fields = c.fields.map(alias); for (const s of c.subs) { s.name = alias(s.name); s.fields = s.fields.map(alias); } }
   const cleanHead = (h) => String(h || "").replace(/^\uFEFF/, "").replace(/\s+/g, " ").trim();
-  function loadCSV(url) {
+  // Data patroli diperbarui Action, sedangkan GitHub Pages menyuruh browser menyimpan file 10 menit.
+  // "no-cache" membuat browser selalu menanyakan versi terbaru; bila tidak berubah, file tidak diunduh ulang.
+  const ambilBaru = (url) => fetch(url, { cache: "no-cache" });
+  async function loadCSVBaru(url) {
+    const r = await ambilBaru(url);
+    if (!r.ok) throw new Error(r.status);
+    return loadCSV(await r.text(), false);
+  }
+  function loadCSV(url, download = true) {
     return new Promise((res, rej) => Papa.parse(url, {
-      download: true, header: false, skipEmptyLines: "greedy",
+      download, header: false, skipEmptyLines: "greedy",
       complete: (r) => {
         const grid = r.data;
         // Baris judul boleh tidak di baris pertama (misalnya ada judul tabel di atasnya).
@@ -154,14 +162,14 @@
   // Data dari file patroli SMART di Drive (data/patroli-observasi.csv, dibuat GitHub Action). Boleh belum ada.
   async function loadDrive() {
     if (!C.DATA_DRIVE) return null;
-    try { return { d: await loadCSV(C.DATA_DRIVE), src: "file patroli Drive" }; }
+    try { return { d: await loadCSVBaru(C.DATA_DRIVE), src: "file patroli Drive" }; }
     catch (e) { console.warn("Data patroli Drive tidak terbaca", e); return null; }
   }
   // Jalur patroli (GeoJSON per leg patroli), dimuat sekali dan dipakai peta serta halaman unduh.
   let tracksP = null;
   function loadTracks() {
     if (!C.JALUR_PATROLI) return Promise.resolve([]);
-    if (!tracksP) tracksP = fetch(C.JALUR_PATROLI).then((r) => (r.ok ? r.json() : { features: [] }))
+    if (!tracksP) tracksP = ambilBaru(C.JALUR_PATROLI).then((r) => (r.ok ? r.json() : { features: [] }))
       .then((gj) => (gj.features || []).filter((f) => f.geometry)).catch(() => []);
     return tracksP;
   }
