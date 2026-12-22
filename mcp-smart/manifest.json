@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "smart-patrol",
   "display_name": "SMART Patrol Tambora",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Rekap, periksa, dan siapkan file patrol SMART Desktop per kegiatan (ST) untuk dashboard.",
   "author": { "name": "kopluck8" },
   "server": {

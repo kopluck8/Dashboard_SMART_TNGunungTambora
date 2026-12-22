@@ -3,6 +3,8 @@
 JSON lapangan hanya berisi UUID untuk kategori, atribut, pilihan, mandat, dan pegawai. Artinya dibaca dari:
   data/kode-lapangan.json   kode data model, mandat, transportasi, stasiun, dan tim
   data/pegawai.json         nama pegawai (data pribadi: hanya ada di paket pribadi, tidak disimpan di repositori)
+Kunci pada daftar "turunan" disusun dari nama di laporan SMART (kode dan namanya pasti, ejaan kuncinya belum
+dicocokkan dengan ekspor), jadi disebut di laporan hasil.
 Kode yang belum dikenal tidak pernah ditebak: kode itu dilaporkan, dan observasinya dilewati atau atributnya dikosongkan.
 """
 import base64
@@ -22,16 +24,19 @@ class Kamus:
     def __init__(self, path_kode, path_pegawai=None):
         k = json.loads(path_kode.read_text(encoding="utf-8"))
         self.atribut, self.nilai, self.angka = k["atribut"], k["nilai"], set(k["angka"])
+        self.turunan = set(k.get("turunan", []))  # kunci yang disusun dari nama di laporan SMART, bukan dari ekspor
         self.pegawai, self.kelompok = {}, []
         if path_pegawai and path_pegawai.exists():
             p = json.loads(path_pegawai.read_text(encoding="utf-8"))
             self.pegawai, self.kelompok = p["pegawai"], p["kelompok"]
-        self.asing = Counter()
+        self.asing, self.disusun = Counter(), Counter()
 
     def cari(self, kode, jenis):
         v = self.nilai.get(kode)
         if v is None and kode:
             self.asing[f"{jenis} {kode}"] += 1
+        elif v in self.turunan:
+            self.disusun[v] += 1
         return v
 
     def anggota(self, uuid, ketua):
@@ -120,7 +125,7 @@ def buat_zip(st, daftar_isi, kamus, tujuan, sptn):
     if not legs:
         raise ValueError("tidak ada data patroli di JSON")
     legs.sort(key=lambda g: g["mulai"])
-    kamus.asing = Counter()
+    kamus.asing, kamus.disusun = Counter(), Counter()
     foto, x = [], []
     n_obs = n_lewat = 0
 
@@ -178,7 +183,7 @@ def buat_zip(st, daftar_isi, kamus, tujuan, sptn):
             z.writestr(f"attachments/ct_photo_{i}.JPEG", f, zipfile.ZIP_STORED)
     return {"file": tujuan.name, "ST": st, "leg": len(legs), "observasi": n_obs, "observasi_dilewati": n_lewat, "foto": len(foto),
             "tanggal": [f"{legs[0]['mulai']:%Y-%m-%d}", f"{max(g['selesai'] for g in legs):%Y-%m-%d}"],
-            "kode_belum_dikenal": dict(kamus.asing)}
+            "kode_belum_dikenal": dict(kamus.asing), "kunci_disusun_dari_nama": dict(kamus.disusun)}
 
 
 def observasi(o, kamus, foto):
