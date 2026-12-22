@@ -1,6 +1,6 @@
 [project]
 name = "smart-patrol-mcp"
-version = "1.1.0"
+version = "1.2.0"
 description = "MCP untuk file patrol SMART Desktop TN Gunung Tambora"
 requires-python = ">=3.11"
 dependencies = ["mcp>=2.4,<3"]

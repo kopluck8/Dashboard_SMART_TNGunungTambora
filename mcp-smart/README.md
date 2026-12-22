@@ -50,6 +50,7 @@ Bila ekstensi tidak bisa berjalan, pasang [uv](https://docs.astral.sh/uv/) lalu 
 JSON lapangan hanya berisi kode UUID. Artinya dibaca dari `data/kode-lapangan.json`, yang disusun dengan mencocokkan JSON dan Export Patrol dari ST yang sama. Yang perlu diketahui:
 
 - Kode yang belum dikenal tidak ditebak. Atributnya dikosongkan, observasi yang kategorinya belum dikenal dilewati, dan semuanya dilaporkan di `kode_belum_dikenal`.
+- Sebagian kode dikenali dari laporan .doc buatan SMART (tanggal dan koordinatnya sama dengan JSON). Bila nama itu belum pernah muncul di Export Patrol, kuncinya disusun dari namanya, didaftar di `turunan` pada `data/kode-lapangan.json`, dan dilaporkan di `kunci_disusun_dari_nama`. Dashboard menampilkan namanya dengan benar, tetapi SMART Desktop bisa menolak kunci itu saat impor.
 - Suntingan yang dibuat di SMART Desktop setelah impor tidak ada di JSON. Bila ST sudah ada di SMART Desktop, pakai Export Patrol.
 - Nomor ST tidak ada di JSON, jadi harus disebutkan.
 - Hasilnya untuk dashboard. Mengimpornya ke SMART Desktop belum diuji.
