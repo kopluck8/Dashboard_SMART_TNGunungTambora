@@ -41,7 +41,7 @@ Dashboard juga membaca file patroli SMART (satu zip per surat tugas/ST, hasil Ex
 - GitHub Action **Perbarui data dari Drive** (`.github/workflows/data-drive.yml`) berjalan setiap hari pukul 06.00 WITA. Untuk memperbarui segera: tab **Actions** > Perbarui data dari Drive > **Run workflow**.
 - Action mengunduh semua zip, menggabungkan isinya, membuang waypoint ganda, lalu menulis:
   - `data/patroli-observasi.csv`: satu baris per observasi, kolom sama seperti ekspor query SMART, ditambah `Resor`, `SPTN`, `ST`, `Foto`.
-  - `data/patroli-ringkasan.csv`: satu baris per leg patroli (ST, mandat, tanggal, ketua, anggota, panjang jalur).
+  - `data/patroli-ringkasan.csv`: satu baris per leg patroli (ST, mandat, tanggal, ketua, anggota, panjang jalur). Bila tim yang sama merekam dengan beberapa perangkat di jam yang sama, hanya jalur terpanjang yang dihitung.
   - `data/jalur-patroli.geojson`: jalur (track) tiap leg, tampil di peta dan bisa diunduh di tab Unduh Data.
 - Folder Drive harus dibagikan "Siapa saja yang memiliki link dapat melihat". ID foldernya ada di `DRIVE_FOLDER_ID` dalam file workflow.
 - **Resor** ditentukan dari posisi titik terhadap `assets/resor.geojson` (file patroli hanya menyimpan SPTN). Titik di luar batas sampai 3 km masuk ke resor terdekat.

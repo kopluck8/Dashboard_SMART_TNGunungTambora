@@ -109,7 +109,7 @@ def baca_zip(path):
         lampiran = {n.rsplit("/", 1)[-1].lower() for n in nama}
         hilang = sorted({a.get("filename", "") for a in root.iter(kp.NS + "attachments")
                          if a.get("filename", "").lower() not in lampiran})
-        k = {"path": path, "st": root.get("id") or path.stem, "obs": obs, "legs": legs,
+        k = {"path": path, "st": root.get("id") or path.stem, "obs": obs, "legs": kp.gabung_leg(legs), "leg_mentah": legs,
              "asing": sorted(dm.asing), "foto_hilang": hilang}
     except Exception as e:  # satu file bermasalah tidak boleh menggagalkan file lain
         k = {"path": path, "galat": f"{type(e).__name__}: {e}"}
@@ -223,7 +223,7 @@ def periksa_file_patrol() -> dict:
             m.append(f"nomor ST memuat spasi: '{k['st']}'")
         if not k["obs"]:
             m.append("tidak ada observasi")
-        tanpa = [g["Leg"] for g in k["legs"] if "_geom" not in g]
+        tanpa = [g["Leg"] for g in k["leg_mentah"] if "_geom" not in g]
         if tanpa:
             m.append(f"leg tanpa jalur (track): {', '.join(tanpa)}")
         if k["foto_hilang"]:
@@ -256,15 +256,14 @@ def banding():
         d["waypoint"] += int(b["Jumlah waypoint"])
     lokal = {}
     for k in kegiatan_sah():
-        d = lokal.setdefault(kp.kunci(k["st"]), {"st": k["st"], "legs": {}})
-        # Dashboard membuang leg yang sama bila satu ST ada di beberapa file, jadi hitung dengan aturan yang sama.
-        for g in k["legs"]:
-            d["legs"].setdefault((g["Leg"], g["Tanggal mulai"]), g["Jumlah waypoint"])
+        d = lokal.setdefault(kp.kunci(k["st"]), {"st": k["st"], "legs": []})
+        d["legs"] += k["leg_mentah"]  # satu ST bisa ada di beberapa file
     baru = [v["st"] for q, v in lokal.items() if q not in di_dash]
     beda = []
     for q, v in lokal.items():
         d = di_dash.get(q)
-        n = (len(v["legs"]), sum(v["legs"].values()))
+        legs = kp.gabung_leg(v["legs"])  # aturan yang sama dengan dashboard
+        n = (len(legs), sum(g["Jumlah waypoint"] for g in legs))
         if d and n != (d["leg"], d["waypoint"]):
             beda.append({"ST": v["st"], "laptop": {"leg": n[0], "waypoint": n[1]},
                          "dashboard": {"leg": d["leg"], "waypoint": d["waypoint"]}})
