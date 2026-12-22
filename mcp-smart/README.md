@@ -4,7 +4,7 @@ MCP lokal yang membaca **file patrol** (zip hasil Export Patrol SMART Desktop, s
 
 Alurnya: JSON mentah dari lapangan → impor ke SMART Desktop → **Export Patrol** per ST ke satu folder → MCP ini → unggah ke folder Drive `FilePatrol_SMART` → dashboard.
 
-MCP ini tidak menjalankan SMART Desktop dan tidak membuka databasenya, jadi impor JSON dan Export Patrol tetap dilakukan di SMART Desktop.
+MCP ini tidak menjalankan SMART Desktop dan tidak membuka databasenya, jadi impor JSON dan Export Patrol tetap dilakukan di SMART Desktop. Untuk ST yang belum sempat diimpor, `ubah_json` bisa membuat file patrol langsung dari JSON.
 
 ## Pasang di Windows
 
@@ -39,8 +39,21 @@ Bila ekstensi tidak bisa berjalan, pasang [uv](https://docs.astral.sh/uv/) lalu 
 | "Kegiatan mana yang belum ada di dashboard?" | `bandingkan_dashboard` |
 | "Simpan rekap semua kegiatan ke CSV" | `simpan_rekap` |
 | "Siapkan file yang belum ada di dashboard" | `siapkan_unggahan` |
+| "Folder mana yang masih JSON?" | `daftar_json` |
+| "Ubah JSON ST 597 menjadi file patrol" | `ubah_json` |
+| "Betulkan nomor ST. 1681.zip" | `betulkan_nomor_st` |
 
 `siapkan_unggahan` menyalin zip ke `<folder hasil>\unggah`. Isi folder itu masih perlu diunggah sendiri ke Drive.
+
+## JSON menjadi file patrol
+
+JSON lapangan hanya berisi kode UUID. Artinya dibaca dari `data/kode-lapangan.json`, yang disusun dengan mencocokkan JSON dan Export Patrol dari ST yang sama. Yang perlu diketahui:
+
+- Kode yang belum dikenal tidak ditebak. Atributnya dikosongkan, observasi yang kategorinya belum dikenal dilewati, dan semuanya dilaporkan di `kode_belum_dikenal`.
+- Suntingan yang dibuat di SMART Desktop setelah impor tidak ada di JSON. Bila ST sudah ada di SMART Desktop, pakai Export Patrol.
+- Nomor ST tidak ada di JSON, jadi harus disebutkan.
+- Hasilnya untuk dashboard. Mengimpornya ke SMART Desktop belum diuji.
+- Nama dan NIP pegawai ada di `pegawai.json`, yang tidak boleh masuk ke repositori ini.
 
 ## Data yang terkirim ke Claude
 
@@ -48,4 +61,4 @@ Hanya rekap: ST, tanggal, mandat, resor, nama ketua, jarak, jumlah temuan, serta
 
 ## Membuat ulang paket
 
-Jalankan `python mcp-smart/buat_paket.py` setelah `data/kamus-smart.json`, `data/datamodel.xml`, `assets/resor.geojson`, atau `scripts/konversi_patroli.py` berubah, lalu pasang ulang paketnya.
+Jalankan `python mcp-smart/buat_paket.py` setelah `data/kamus-smart.json`, `data/kode-lapangan.json`, `data/datamodel.xml`, `assets/resor.geojson`, atau `scripts/konversi_patroli.py` berubah, lalu pasang ulang paketnya. Supaya nama anggota terisi, sertakan `pegawai.json`: `python mcp-smart/buat_paket.py smart-patrol.mcpb lokasi/pegawai.json`.
